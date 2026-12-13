@@ -1,4 +1,4 @@
----
+``````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````````---
 title: "Spatial Distribution of Farmer's Markets in Philadelphia"
 subtitle: "CPLN 671 / MUSA 5000: Statistics and Data Mining"
 author: "Sara Cerami, Gautami Kasat, Tegan Lochner"
@@ -216,49 +216,139 @@ rip_df <- data.frame(r = env_rip$r, obs = env_rip$obs - env_rip$r,
                      lo = env_rip$lo - env_rip$r, hi = env_rip$hi - env_rip$r)
 ```
 
-```{r figures}
-# ---- Figures are stored as objects here and printed (with captions) in the report ----
+
+```{r fig-setup}
+library(scales)
+
 mkt_col <- "#d7301f"
 
+# One look for every map
+theme_map <- theme_void(base_size = 12) +
+  theme(plot.title    = element_text(face = "bold", size = 14),
+        plot.subtitle = element_text(color = "grey30", margin = margin(b = 8)),
+        plot.caption  = element_text(color = "grey40", hjust = 0),
+        legend.title  = element_text(size = 10),
+        plot.margin   = margin(10, 10, 10, 10))
+
+# Market dots with a legend entry, reused on every map
+mkt_layer <- list(
+  geom_sf(data = mkts, aes(shape = "Farmers market (2013)"),
+          fill = mkt_col, color = "black", size = 2.2, stroke = 0.3,
+          show.legend = "point"),
+  scale_shape_manual(values = c("Farmers market (2013)" = 21), name = NULL)
+)
+
+# Map-ready copy of zips: income 0 = no households, so make it missing;
+# density instead of raw population because zip codes differ in size
+zips_map <- zips
+zips_map$MedIncome[zips_map$MedIncome == 0] <- NA
+zips_map$pop_dens <- zips_map$Pop2000 / (as.numeric(st_area(zips_map)) / 27878400)
+```
+
+```{r map1, fig.width = 7, fig.height = 7}
 map1 <- ggplot() +
-  geom_sf(data = zips, fill = "grey95", color = "grey70", linewidth = 0.2) +
+  geom_sf(data = zips_map, fill = "grey95", color = "grey75", linewidth = 0.2) +
   geom_sf(data = phl_u, fill = NA, color = "black", linewidth = 0.6) +
-  geom_sf(data = mkts, color = mkt_col, size = 2) +
-  theme_void()
+  mkt_layer +
+  labs(title = "Farmers markets in Philadelphia, 2013",
+       subtitle = paste0(nrow(mkts), " markets shown over zip code boundaries"),
+       caption = "Source: PASDA, Philadelphia Farmers Markets (2013)") +
+  theme_map +
+  theme(legend.position = "bottom")
 
+map1   # <- this line is what displays it
+```
+
+```{r map2, fig.width = 7, fig.height = 7}
 map2 <- ggplot() +
-  geom_sf(data = zips, aes(fill = MedIncome), color = "white", linewidth = 0.2) +
-  geom_sf(data = mkts, shape = 21, fill = mkt_col, color = "black", size = 2, stroke = 0.3) +
-  scale_fill_gradient(low = "#deebf7", high = "#08519c", labels = dollar,
-                      na.value = "grey80", name = "Median household\nincome (2000)") +
-  theme_void()
+  geom_sf(data = zips_map, aes(fill = MedIncome), color = "white", linewidth = 0.2) +
+  mkt_layer +
+  scale_fill_steps(low = "#deebf7", high = "#08519c", n.breaks = 6,
+                   labels = dollar, na.value = "grey80",
+                   name = "Median household\nincome (2000)") +
+  guides(fill = guide_colorsteps(order = 1), shape = guide_legend(order = 2)) +
+  labs(title = "Farmers markets and median household income",
+       subtitle = "Zip codes, Philadelphia. Darker blue = higher income",
+       caption = "Grey = no household income data. Source: PASDA; Census 2000") +
+  theme_map
 
+map2
+```
+
+```{r map3, fig.width = 7, fig.height = 7}
 map3 <- ggplot() +
-  geom_sf(data = zips, aes(fill = Pop2000), color = "white", linewidth = 0.2) +
-  geom_sf(data = mkts, shape = 21, fill = mkt_col, color = "black", size = 2, stroke = 0.3) +
-  scale_fill_gradient(low = "#edf8e9", high = "#006d2c", labels = comma,
-                      na.value = "grey80", name = "Population\n(2000)") +
-  theme_void()
+  geom_sf(data = zips_map, aes(fill = pop_dens), color = "white", linewidth = 0.2) +
+  mkt_layer +
+  scale_fill_steps(low = "#edf8e9", high = "#006d2c", n.breaks = 6,
+                   labels = comma, na.value = "grey80",
+                   name = "People per\nsquare mile (2000)") +
+  guides(fill = guide_colorsteps(order = 1), shape = guide_legend(order = 2)) +
+  labs(title = "Farmers markets and population density",
+       subtitle = "Zip codes, Philadelphia. Darker green = more people per square mile",
+       caption = "Source: PASDA; Census 2000") +
+  theme_map
 
-kplot <- ggplot() +
-  geom_ribbon(aes(x = d, ymin = H_lo, ymax = H_hi), fill = "grey80") +
-  geom_hline(yintercept = 0, linetype = "dashed") +
-  geom_line(aes(x = d, y = H_obs), color = mkt_col, linewidth = 1) +
-  geom_point(aes(x = d, y = H_obs), color = mkt_col, size = 2) +
-  labs(x = "Distance d (feet)", y = "L(d) - d") +
-  theme_minimal(base_size = 12)
+map3
+```
 
+```{r kplot, fig.width = 7.5, fig.height = 5}
+k_df <- data.frame(d = d, obs = H_obs, lo = H_lo, hi = H_hi)
+
+kplot <- ggplot(k_df, aes(x = d)) +
+  geom_ribbon(aes(ymin = lo, ymax = hi, fill = "Range of 99 random (CSR) patterns"),
+              alpha = 0.7) +
+  geom_hline(yintercept = 0, linetype = "dashed", color = "grey30") +
+  geom_line(aes(y = obs, color = "Observed farmers markets"), linewidth = 1) +
+  geom_point(aes(y = obs, color = "Observed farmers markets"), size = 2.2) +
+  annotate("text", x = min(d), y = max(c(k_df$hi, k_df$obs)),
+           label = "Above band = clustered", hjust = 0, vjust = 1,
+           size = 3.5, color = "grey30") +
+  annotate("text", x = min(d), y = min(k_df$lo),
+           label = "Below band = dispersed", hjust = 0, vjust = 0,
+           size = 3.5, color = "grey30") +
+  scale_fill_manual(values = c("Range of 99 random (CSR) patterns" = "grey75"), name = NULL) +
+  scale_color_manual(values = c("Observed farmers markets" = mkt_col), name = NULL) +
+  scale_x_continuous(breaks = seq(0, 25000, 5000), labels = comma) +
+  scale_y_continuous(labels = comma) +
+  labs(title = "K-function analysis of Philadelphia farmers markets",
+       subtitle = "L(d) − d, Simulate Outer Boundary Values correction, 99 simulations",
+       x = "Distance d (feet)", y = "L(d) − d",
+       caption = "Dashed line = complete spatial randomness. Bands start at 0 ft, increment 2,500 ft.") +
+  theme_minimal(base_size = 12) +
+  theme(legend.position = "bottom",
+        plot.title = element_text(face = "bold"),
+        panel.grid.minor = element_blank())
+
+kplot
+```
+
+```{r ripplot, fig.width = 7.5, fig.height = 5}
 ripplot <- ggplot(rip_df, aes(x = r)) +
-  geom_ribbon(aes(ymin = lo, ymax = hi), fill = "grey80") +
-  geom_hline(yintercept = 0, linetype = "dashed") +
-  geom_line(aes(y = obs), color = mkt_col, linewidth = 1) +
-  labs(x = "Distance d (feet)", y = "L(d) - d (Ripley edge correction)") +
-  theme_minimal(base_size = 12)
+  geom_ribbon(aes(ymin = lo, ymax = hi, fill = "Range of 99 random (CSR) patterns"),
+              alpha = 0.7) +
+  geom_hline(yintercept = 0, linetype = "dashed", color = "grey30") +
+  geom_line(aes(y = obs, color = "Observed farmers markets"), linewidth = 1) +
+  scale_fill_manual(values = c("Range of 99 random (CSR) patterns" = "grey75"), name = NULL) +
+  scale_color_manual(values = c("Observed farmers markets" = mkt_col), name = NULL) +
+  scale_x_continuous(breaks = seq(0, 25000, 5000), labels = comma) +
+  scale_y_continuous(labels = comma) +
+  labs(title = "Sensitivity check: Ripley's edge correction",
+       subtitle = "Same test using spatstat's isotropic correction instead of mirrored points",
+       x = "Distance d (feet)", y = "L(d) − d",
+       caption = "Dashed line = complete spatial randomness.") +
+  theme_minimal(base_size = 12) +
+  theme(legend.position = "bottom",
+        plot.title = element_text(face = "bold"),
+        panel.grid.minor = element_blank())
 
-# Descriptive comparison by number of markets in the zip code (no tests)
+ripplot
+```
+
+```{r zip-tables}
 zip_grp <- zips %>%
   st_drop_geometry() %>%
-  mutate(Group = ifelse(n_mkts == 0, "No farmers market", "At least one farmers market")) %>%
+  mutate(MedIncome = na_if(MedIncome, 0),
+         Group = ifelse(n_mkts == 0, "No farmers market", "At least one farmers market")) %>%
   group_by(Group) %>%
   summarise(`Zip codes` = n(),
             `Median of zip-code median incomes` = dollar(median(MedIncome, na.rm = TRUE)),
@@ -270,155 +360,149 @@ zip_no_mkt <- zips %>%
   filter(n_mkts == 0) %>%
   arrange(desc(Pop2000)) %>%
   transmute(`Zip code` = ZipCode, `Population (2000)` = comma(Pop2000),
-            `Median income (2000)` = dollar(MedIncome))
+            `Median income (2000)` = ifelse(MedIncome == 0, "No data", dollar(MedIncome)))
+
+knitr::kable(zip_grp, caption = "Zip codes with and without farmers markets")
+knitr::kable(head(zip_no_mkt, 10), caption = "Most populous zip codes with no farmers market")
 ```
 
-# A. Introduction
 
-# B. Methods
+# Introduction
 
-## B.1 Hypotheses and Complete Spatial Randomness
+Where people live shapes what they eat. In parts of Philadelphia, the Get Healthy Philly campaign has noted, a sugary drink is easier to buy than a piece of fresh fruit, and that gap has real consequences for health. Farmers markets are one of the tools the city has used to respond. Run with support from the Philadelphia Food Trust, they bring fresh, seasonal produce closer to home, reduce the need to drive across town for groceries, and create everyday public spaces where neighbors run into each other. A market only helps the people who can reach it, however, and Philadelphia's markets do not appear to be spread evenly. Large parts of North and South Philadelphia, and almost all of the Northeast, have none. This raises a planning question worth testing rather than assuming: is this uneven pattern simply what chance would produce, or are markets genuinely clustered in certain parts of the city? In this report, we answer that question using the locations of Philadelphia's 62 farmers markets in 2013, drawn from the Pennsylvania Spatial Data Access (PASDA) website. Using the city boundary as our study area, we run a Nearest Neighbor Analysis and a K-function analysis in R to test whether the markets are clustered, dispersed, or randomly placed. We then map the markets against zip code median household income and population density to explore which communities are being served and which are being left behind.
 
-In every test below the hypotheses are:
+# Methods
 
-- **H~0~:** the farmers markets are distributed completely spatially
-  randomly across Philadelphia.
-- **H~1~:** the farmers markets are *not* CSR, meaning they are either
-  clustered (closer together than expected) or dispersed/uniform
-  (farther apart than expected).
+## Hypotheses
 
-## B.2 The Quadrat Method (not used here)
+All of the tests in this report compare the observed farmers markets to a benchmark called complete spatial randomness (CSR). CSR describes a pattern in which points are scattered across a study area purely by chance. Formally, it is a homogeneous Poisson point process, and two conditions must hold for a pattern to meet it:
+
+1. **Equal probability:** every location in the study area is equally likely to receive a point, so the intensity (points per unit area) is the same everywhere.
+2. **Independence:** the location of one point does not influence the location of any
+   other. Markets are neither drawn toward nor pushed away from each other.
+
+Our study area is the boundary of the City of Philadelphia, which contains 62 markets over about 142 square miles, an intensity of roughly 0.44 markets per square mile. Even under CSR, some points fall close together by chance, so a pattern that looks clustered to the eye is not necessarily clustered in a statistical sense.
+
+Our hypotheses are:
+
+- **H₀:** Farmers markets follow complete spatial randomness.
+- **H₁:** Farmers markets do not follow complete spatial randomness. They are either
+
+**clustered** (closer together than chance would predict) or **dispersed** (spaced more evenly than chance would predict).
+
+Because departures can go in either direction, the tests are two-sided.
+
+## The Quadrat Method
+
+Although we do not use it in this report, the quadrat method is the simplest way to test for complete spatial randomness. It works by laying a grid of equal-sized cells, called quadrats, over the study area and counting how many points fall in each one. Under CSR, these counts should follow a Poisson distribution, in which the variance equals the mean.
+
+The test therefore compares the two using the variance-to-mean ratio (VMR):
+
+$$VMR = \frac{s^2}{\bar{x}}$$
+
+where $\bar{x}$ is the mean number of points per quadrat and $s^2$ is the variance of those counts. A VMR close to 1 is consistent with CSR. A VMR well above 1 suggests clustering, because a few quadrats hold many points while most hold none. A VMR well below 1 suggests dispersion, because every quadrat holds a similar number of points. Significance is assessed with a chi-square test, $\chi^2 = (m - 1) \cdot VMR$, with $m - 1$ degrees of freedom, where $m$ is the number of quadrats.
+
+The method has several weaknesses that limit its use in practice. Most importantly, the
+result depends on the size and placement of the grid: the same points can look clustered with small cells and random with large ones, or change result simply because the grid is shifted. The method also only counts points within each cell and ignores where they sit relative to one another, so two points on opposite sides of a cell boundary are treated as unrelated, while two points at opposite corners of the same cell are grouped together. It evaluates the pattern at a single, arbitrary scale, and irregular study areas such as Philadelphia leave many partial cells along the edges. With only 62 markets, most cells would also be empty. For these reasons, distance-based methods such as Nearest Neighbor Analysis and K-functions, which use the exact locations of the points, are preferred.
+
+## Nearest Neighbor Analysis
+
+### Method
+Nearest Neighbor Analysis asks a simple question: are markets closer to one another than we would expect by chance? For each of the 62 farmers markets, we measure the straight-line distance to the closest other market and then average these distances across all markets. This observed average is compared with the average we would expect if the same number of markets were placed randomly within the same study area. Our study area is the boundary of the City of Philadelphia, with an area of about 3.97 billion square feet (roughly 142 square miles). All distances are measured in feet, the unit of the Pennsylvania State Plane South projection used for the data. The calculation was carried out in R using the same formulas as ArcGIS's Average Nearest Neighbor tool.
+
+Test statistic
+
+The observed mean nearest neighbor distance is:
+
+$$\bar{D}_O = \frac{\sum_{i=1}^{n} d_i}{n}$$
+
+where $d_i$ is the distance from market $i$ to its nearest neighboring market and $n$ is the number of markets (62). Under CSR, the expected mean nearest neighbor distance is:
+
+$$\bar{D}_E = \frac{0.5}{\sqrt{n/A}}$$
+
+where $A$ is the area of the study area, so $n/A$ is the density of markets. The ratio of the two gives the Nearest Neighbor Index:
+
+$$NNI = \frac{\bar{D}_O}{\bar{D}_E}$$
+
+An NNI of 1 indicates a random pattern. Values below 1 mean markets are closer together
+than expected (clustering), with 0 meaning all points share one location. Values above 1 mean markets are farther apart than expected (dispersion), up to a maximum of about 2.15 for a perfectly even, hexagonal arrangement.
+
+To decide whether the difference is larger than chance would produce, we use a z-test. The standard error of the expected mean distance under CSR is:
+
+$$SE = \frac{0.26136}{\sqrt{n^2/A}}$$
+
+and the test statistic is:
+
+$$z = \frac{\bar{D}_O - \bar{D}_E}{SE}$$
+
+At a significance level of 0.05, we reject the null hypothesis of CSR if $|z| > 1.96$. A significant negative z-score indicates clustering, and a significant positive z-score
+indicates dispersion.
+
+### Limitations
+
+Nearest Neighbor Analysis has three main limitations. First, it only considers each
+point's single closest neighbor, so it summarizes the whole pattern in one number and
+cannot tell us the distances at which clustering occurs. Second, it does not correct for edge effects: markets near the city boundary cannot have neighbors counted outside it, which can make their nearest neighbor distances look longer than they really are.
+
+Third, and most importantly, the result is highly sensitive to the choice of study area, because the area $A$ directly determines the expected distance. The hospital example from lecture illustrates this: the same set of hospitals can appear clustered or not depending on how large a study area is drawn around them. The same problem applies here. Because we use the entire city, including large areas of the Northeast with no markets at all, the expected distance under CSR is large and the markets are more likely to appear clustered. If we instead used a smaller area drawn tightly around the markets, which is ArcGIS's default when no area is specified (the minimum enclosing rectangle), the expected distance would shrink and the same markets could appear random. Using the city boundary is the appropriate choice for our question, since we want to know how markets are distributed across all of Philadelphia, but the result should be read with this sensitivity in mind.
+
+## K-Function Analysis
+
+### Method
+Nearest Neighbor Analysis looks only at each market's closest neighbor. The K-function
+looks further. Around every market, we draw a circle of radius $d$ and count how many other markets fall inside it. We repeat this for a series of increasing distances, which shows whether markets are clustered, random or dispersed at each scale, rather than giving a single answer for the whole city.
+
+Following the definition used in ArcGIS, which we reproduced in R, the K-function is:
+
+$$K(d) = \frac{A}{n(n-1)} \sum_{i=1}^{n} \sum_{j \neq i} k_{ij}$$
+
+where $A$ is the study area, $n$ is the number of markets, and $k_{ij}$ equals 1 if the
+distance between markets $i$ and $j$ is less than or equal to $d$, and 0 otherwise. In
+other words, $K(d)$ is the average number of neighbors within distance $d$, scaled by the density of markets. Under CSR, $K(d) = \pi d^2$, the area of the circle. Because this grows quickly and is hard to read, the K-function is usually transformed into the L-function:
+
+$$L(d) = \sqrt{\frac{K(d)}{\pi}}$$
+
+Under CSR, $L(d) = d$, so the expected values form a straight diagonal line. To make
+departures easier to see, we plot $L(d) - d$, which equals zero under CSR. Positive values mean more neighbors than expected (clustering), and negative values mean fewer (dispersion).
+
+### Distance bands
+
+We used a beginning distance of 0 feet, a distance increment of 2,500 feet, and 10 distance bands, so L(d) was calculated at:
+
+$$d_k = d_0 + k \cdot \Delta d, \quad k = 1, 2, \ldots, 10$$
+
+giving distances of 2,500, 5,000, and so on up to 25,000 feet. An increment of 2,500 feet, about half a mile, is roughly a ten-minute walk, a meaningful scale for access to a neighborhood market. The maximum distance of 25,000 feet (about 4.7 miles) is about 25% of the longest side of Philadelphia's bounding rectangle (about 100,000 feet). Keeping the maximum distance to a fraction of the study area avoids testing scales so large that most circles extend beyond the city.
+
+### Testing procedure and confidence envelopes
+
+Unlike Nearest Neighbor Analysis, there is no simple formula for the expected variability of L(d), so significance is assessed by simulation. We generated 99 random patterns of 62 points within the Philadelphia boundary, calculated L(d) for each at every distance, and recorded the lowest and highest values at each distance. Together these form the confidence envelope, the full range of values that chance alone produced. At each distance:
+
+- if the observed L(d) lies **above** the envelope, markets are significantly **clustered**;
+- if it lies **below** the envelope, markets are significantly **dispersed**;
+- if it lies **within** the envelope, we cannot reject CSR at that distance.
+
+With 99 simulations, an observed value beyond every simulated value would occur by chance = only about 1 time in 100 on each side.
+
+### Edge correction
+
+Markets near the city boundary pose a problem: part of their circle falls outside the
+study area, where no markets are recorded. Without a correction, these markets appear to have fewer neighbors than they really do, which biases L(d) downward, especially at larger distances.
+
+Two corrections are commonly used. **Ripley's edge correction** keeps the study area as it is but gives extra weight to neighbors whose circles are partly cut off by the boundary. Each pair is weighted by the inverse of the proportion of the circle that lies inside the study area, so a neighbor whose circle is only 70% inside counts as about 1.4. **Simulate Outer Boundary Values** instead creates mirror images of points that lie near the edge, reflecting each one across the nearest point on the boundary, so that circles reaching past the boundary find "neighbors" outside it.
+
+We used the Simulate Outer Boundary Values correction, as specified in the assignment,
+implemented in R by reflecting every market within 25,000 feet of the boundary and keeping only reflections that fall outside the city. This approach assumes that the pattern just outside Philadelphia resembles the pattern just inside it. As a sensitivity check, we repeated the analysis using Ripley's isotropic correction in the R package spatstat.
+
+### Non-homogeneous K-functions
+
+The standard K-function assumes every location is equally likely to receive a market. In practice this is rarely true: markets serve people, so they are unlikely to appear in parks, the airport or industrial areas, and more likely to appear where many people live. In such cases, apparent clustering may simply reflect where the population is concentrated.
+
+A non-homogeneous K-function addresses this by replacing the uniform benchmark with one
+based on a reference measure such as population. Instead of placing simulated points
+evenly across the city, each simulated market is placed with a probability proportional to the population of the area it falls in, for example the population of each zip code. The observed pattern is then compared with an envelope built from these population-weighted simulations. If the markets still lie above the envelope, they are clustered beyond what population alone would explain. If they fall within it, the uneven pattern may largely reflect where people live. We did not carry out this analysis, but it would be a useful next step given the population differences between zip codes.
 
 
-## B.3 Nearest Neighbor Analysis
-
-**What it does.** Nearest Neighbor Analysis measures, for each market,
-the distance to its closest neighboring market and averages these
-distances. That observed mean is compared to the mean we would expect if
-the same number of points were scattered at random over the same area.
-Markets that are unusually close to their nearest neighbors indicate
-clustering; unusually far indicates dispersion. The **study area is the
-City of Philadelphia** (`Philadelphia.shp`), whose area is about
-`r format(round(A / 27878400, 1), nsmall = 1)` square miles, and the
-analysis uses all `r n` markets.
-
-**Test statistic.** Following the formulas used by ArcGIS:
-
-$$\bar{D}_O = \frac{\sum_{i=1}^{n} d_i}{n} \qquad \bar{D}_E = \frac{0.5}{\sqrt{n/A}} \qquad NNR = \frac{\bar{D}_O}{\bar{D}_E}$$
-
-$$SE = \frac{0.26136}{\sqrt{n^2 / A}} \qquad z = \frac{\bar{D}_O - \bar{D}_E}{SE}$$
-
-Here $d_i$ is the distance from market $i$ to its nearest neighboring
-market, $n$ is the number of markets, $A$ is the area of the study area,
-$\bar{D}_O$ is the observed mean nearest-neighbor distance, and
-$\bar{D}_E$ is the mean distance expected under CSR. The nearest
-neighbor ratio (NNR) is below 1 for clustering and above 1 for
-dispersion. The z-score standardizes the difference using the standard
-error under CSR; with a 5% significance level (two-sided) we reject H~0~
-when $|z| > 1.96$, with a negative z indicating clustering and a
-positive z indicating dispersion.
-
-**Limitations.** The method only looks at the single nearest neighbor,
-so it summarizes the pattern at one (small) scale and cannot detect, for
-example, clusters of markets that are themselves evenly spaced. The
-expected distance depends directly on the area $A$, so the answer is
-sensitive to how the study area is drawn; including parks, rivers,
-industrial land or the airport, where markets could never be located,
-inflates $A$ and makes clustering easier to "find." Points near the
-border have fewer possible neighbors, which creates edge effects. Most
-importantly, CSR assumes every location is equally likely, which is
-rarely realistic. **[EDIT to match the hospital example from the
-slides:]** In the hospital example, hospitals are expected to locate
-where people live, so a "clustered" result mostly reflects the uneven
-population distribution rather than any real attraction between
-hospitals. Farmers markets have the same problem: they are meant to
-serve people, so they should be expected where population (and demand)
-is, and a significant NNA result cannot tell us whether the pattern
-comes from population geography or from where markets were actually
-sited.
-
-## B.4 K-Function Analysis
-
-**What it does.** Ripley's K-function looks at the pattern across *many*
-distances instead of only the nearest neighbor. For a distance $d$,
-$K(d)$ is (up to scaling) the average number of other markets found
-within distance $d$ of a market, divided by the overall density of
-markets. Under CSR $K(d) = \pi d^2$, so if markets cluster there will be
-more neighbors within $d$ than expected and $K(d)$ will be higher than
-$\pi d^2$; dispersion gives lower values. Because $\pi d^2$ grows
-quickly, the function is usually transformed to the **L-function**. In
-ArcGIS (the definition used here) it is:
-
-$$L(d) = \sqrt{\frac{A \sum_{i=1}^{n}\sum_{j \neq i} k_{ij}(d)}{\pi\, n\,(n-1)}}$$
-
-where $k_{ij}(d) = 1$ if the distance between markets $i$ and $j$ is at
-most $d$ (and 0 otherwise), $A$ is the study area and $n$ the number of
-markets. Under CSR the expected value is $L(d) = d$, so it is common to
-plot $L(d) - d$ (called $H(d)$) against $d$ so that the expected line is
-horizontal at zero. Positive values indicate clustering at that distance
-and negative values indicate dispersion.
-
-**Beginning and incremental distances.** The beginning distance is where
-the analysis starts and the incremental distance is the step between
-distance bands, so with 10 bands the distances evaluated are the
-beginning distance plus 1, 2, ..., 10 increments. If left blank, ArcGIS
-derives defaults from the extent of the study area (roughly the shorter
-side of the extent divided by the number of bands). The assignment sets
-the beginning distance to 0 and the increment to 2,500 feet, which gives
-distances of 2,500 to 25,000 feet. The extent of Philadelphia is about
-`r format(round(width_ft), big.mark = ",")` by
-`r format(round(height_ft), big.mark = ",")` feet, so the largest
-distance is about `r round(25000 / min(width_ft, height_ft) * 100)`% of
-the shorter side, within the common rule of thumb that K-functions
-should not be read beyond about one-quarter to one-half of the shorter
-side of the study area, where edge effects dominate. 2,500 feet is
-roughly half a mile, a reasonable neighborhood walking distance.
-
-**Testing and confidence envelopes.** To test H~0~ we generate `r nsim`
-random (CSR) patterns of `r n` points inside Philadelphia, compute
-$L(d) - d$ for each, and at every distance record the minimum and
-maximum across the simulations. This band is the **confidence
-envelope**. If the observed $L(d) - d$ lies above the envelope at a
-distance, the markets are significantly clustered at that scale; if it
-lies below the envelope, they are significantly dispersed; if it lies
-inside, we cannot reject CSR. With 99 simulations the envelope
-corresponds to a pseudo p-value of about 0.01 for each one-sided
-comparison at a given distance (1/(99+1)).
-
-**Edge effects.** A market near the border of the city has neighbors on
-one side only, so the count within $d$ is artificially low and $L(d)$ is
-biased downward. **Ripley's edge correction** weights each neighboring
-pair by the inverse of the proportion of the circle (centered on point
-$i$, with radius $d_{ij}$) that falls inside the study area, so pairs
-near the border count more. **Simulate Outer Boundary Values** instead
-creates mirror images of the points that lie within the maximum distance
-of the boundary and adds them as simulated neighbors outside the city,
-so border points have a "complete" neighborhood. Here we use **Simulate
-Outer Boundary Values**, matching the assignment's ArcGIS settings,
-implemented by reflecting each point near the boundary across the
-nearest boundary point (mirror points that fall back inside the city are
-dropped). As a check, Ripley's correction is also computed with
-`spatstat` in the Discussion.
-
-**Nonhomogeneous K-functions.** The standard K-function uses CSR as the
-null, which assumes that points are equally likely everywhere. When the
-points are naturally tied to a reference measure, such as population,
-disease cases, or customers, this is not appropriate: a cluster of
-points in a dense neighborhood is expected and not interesting. Examples
-include crime or disease cases (where we need to account for the
-population at risk) and services like farmers markets, which should be
-located where people are. The approach is to change the null hypothesis
-from "points are equally likely anywhere" to "points are as likely as
-the reference measure dictates." In practice, one can (1) estimate how
-the points *should* be distributed using the reference measure (for
-example, a control set of points, or random points allocated to zip
-codes in proportion to population and then placed randomly within each
-zip code), (2) compute the K- or L-function for the observed points and
-compare it to the function for this reference distribution, and (3)
-build the confidence envelope by repeatedly drawing random patterns from
-the reference distribution (or by randomly relabeling points as
-cases/controls) and recomputing the function. Clustering is then flagged
-only when the markets are more clustered than the population itself.
+*******Everything TOOOO BE Revised Below this**********
 
 # C. Results
 
